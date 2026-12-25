@@ -211,6 +211,36 @@ async def main():
             image_caption="I see you, little hobbit!",
         )
 
+        # Проверяем проголосовавших по базе инструментов.
+        missing = sorted(uid for uid in voter_ids if uid not in musicians)
+        no_instrument = sorted(
+            uid for uid in voter_ids
+            if uid in musicians and not str(musicians[uid]).strip()
+        )
+
+        if missing or no_instrument:
+            async def mention(uid):
+                try:
+                    user = await client.get_entity(uid)
+                    username = getattr(user, "username", None)
+                    if username:
+                        return f"@{username}"
+                except (ValueError, errors.RPCError) as exc:
+                    log(f"⚠️ Не удалось получить username для {uid}: {exc}")
+                return f"tg://user?id={uid}"
+
+            lines = ["⚠️ Требуется обновить базу музыкантов"]
+            if missing:
+                lines.extend(["", "Нет в базе:"])
+                for uid in missing:
+                    lines.append(await mention(uid))
+            if no_instrument:
+                lines.extend(["", "Не указан инструмент:"])
+                for uid in no_instrument:
+                    lines.append(await mention(uid))
+            await client.send_message("me", "\n".join(lines))
+            log(f"⚠️ Уведомление: нет в базе — {len(missing)}, без инструмента — {len(no_instrument)}")
+
         log("✅ Отчет отправлен в Избранное!")
         if args.send_to_chat:
             log("✅ (Дополнительно) Отчет отправлен в чат (ответом на опрос)!")
