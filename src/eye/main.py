@@ -211,6 +211,39 @@ async def main():
             image_caption="I see you, little hobbit!",
         )
 
+        # Это служебное уведомление отправляется только в Избранное,
+        # независимо от --send-to-chat и остальных флагов отчёта.
+        missing = sorted(uid for uid in voter_ids if uid not in musicians)
+        no_instrument = sorted(
+            uid for uid in voter_ids
+            if uid in musicians and not str(musicians[uid]).strip()
+        )
+        if missing or no_instrument:
+            async def usernames(user_ids):
+                result = []
+                for uid in user_ids:
+                    try:
+                        user = await client.get_entity(uid)
+                        username = getattr(user, "username", None)
+                        if username:
+                            result.append(f"@{username}")
+                        else:
+                            log(f"⚠️ У пользователя {uid} нет публичного username")
+                            result.append(f"Telegram ID: {uid}")
+                    except (ValueError, errors.RPCError) as exc:
+                        log(f"⚠️ Не удалось получить username пользователя {uid}: {exc}")
+                        result.append(f"Telegram ID: {uid}")
+                return result
+
+            lines = ["⚠️ Требуется обновить базу музыкантов"]
+            if missing:
+                lines.extend(["", "Нет в базе:", *await usernames(missing)])
+            if no_instrument:
+                lines.extend(["", "Не указан инструмент:", *await usernames(no_instrument)])
+            await client.send_message("me", "\n".join(lines))
+            log(f"⚠️ Список для проверки отправлен в Избранное: "
+                f"нет в базе — {len(missing)}, без инструмента — {len(no_instrument)}")
+
         log("✅ Отчет отправлен в Избранное!")
         if args.send_to_chat:
             log("✅ (Дополнительно) Отчет отправлен в чат (ответом на опрос)!")
